@@ -13,31 +13,21 @@ TODO:
 
 """
 
-import os
-import numpy as np
-from sentinelhub import SHConfig
-from sentinelhub import (
-    MimeType,
-    BBox,
-    SentinelHubRequest,
-    bbox_to_dimensions,
-    DataCollection,
-    CRS,
-    BBoxSplitter,
-)
-import glob
-import pandas as pd
-import shutil
-import json
 from datetime import datetime, timedelta
-import pyproj
+import glob
+import json
 from multiprocessing import cpu_count, Pool, freeze_support
-import validators
-from typing import Union, Tuple
-import time
+import numpy as np
+import os
+import pandas as pd
+import pyproj
 import requests
-import sys
-from shapely.geometry import shape, Polygon, MultiPolygon, MultiLineString
+from shapely.geometry import Polygon
+import sentinelhub as shb
+import shutil
+import time
+from typing import Union, Tuple
+import validators
 
 
 class EarthSpy:
@@ -53,9 +43,9 @@ class EarthSpy:
 
         return None
 
-    def configure_connection(self) -> SHConfig:
+    def configure_connection(self) -> shb.SHConfig:
 
-        self.config = SHConfig()
+        self.config = shb.SHConfig()
         self.config.sh_client_id = self.CLIENT_ID
         self.config.sh_client_secret = self.CLIENT_SECRET
 
@@ -102,8 +92,9 @@ class EarthSpy:
 
             if self.verbose:
                 print(
-                    "Split and Merge Download (SPD) is not needed to reach the maximum data resolution. \
-                    Switching to Direct Download (DD)."
+                    "Split and Merge Download (SPD) is not needed to reach "\
+                    "the maximum data resolution. Switching to Direct "\
+                    "Download (DD)."
                 )
         self.get_evaluation_script(evaluation_script)
         self.get_store_folder(store_folder)
@@ -112,7 +103,7 @@ class EarthSpy:
 
     def get_data_collection(self):
 
-        self.data_collection = DataCollection[self.data_collection_str]
+        self.data_collection = shb.DataCollection[self.data_collection_str]
 
         return self.data_collection
 
@@ -131,8 +122,8 @@ class EarthSpy:
 
             if self.verbose:
                 print(
-                    "Satellite resolution not implemented yet. Data collection resolution is\
-                    set to 1km and will be refined."
+                    "Satellite resolution not implemented yet. Data collection "\
+                    "resolution is set to 1km and will be refined."
                 )
 
         return self.data_collection_resolution
@@ -257,7 +248,8 @@ class EarthSpy:
                 origin = "y"
 
             raise IndexError(
-                f"Calculated resolution above 10km forced by {origin} dimension(s), please narrow down your study area."
+                f"Calculated resolution above 10km forced by {origin} dimension(s), "\
+                "please narrow down your study area."
             )
             return None  # self.resolution = None
 
@@ -267,7 +259,10 @@ class EarthSpy:
 
             if self.verbose:
                 print(
-                    "The resolution entered is too high for a Direct Download (DD) and has been set to the maximum resolution achievable withis method. Consider using the Split and Merge Download (SMD) to always attain the highest resolution independently of the area."
+                    'The resolution entered is too high for a Direct Download (DD) '\
+                    'and has been set to the maximum resolution achievable withis method. '\
+                    'Consider using the Split and Merge Download (SMD) to always attain '\
+                    'the highest resolution independently of the area.'\
                 )
 
         return max_resolution
@@ -307,7 +302,7 @@ class EarthSpy:
 
         bbox_polygon = Polygon(bbox)
 
-        bbox_splitter = BBoxSplitter(
+        bbox_splitter = shb.BBoxSplitter(
             [bbox_polygon], "epsg:4326", (nb_boxes_x, nb_boxes_y)
         )
 
@@ -331,11 +326,13 @@ class EarthSpy:
 
             if self.data_collection_str == "SENTINEL2_L2A":
                 self.get_evaluation_script_from_link(
-                    "https://custom-scripts.sentinel-hub.com/custom-scripts/sentinel-2/true_color/script.js"
+                    "https://custom-scripts.sentinel-hub.com/custom-scripts/sentinel-2/"
+                    + "true_color/script.js"
                 )
             elif self.data_collection_str == "S1":
                 self.get_evaluation_script_from_link(
-                    "https://custom-scripts.sentinel-hub.com/custom-scripts/sentinel-1/sar_rvi_temporal_analysis/script.js"
+                    "https://custom-scripts.sentinel-hub.com/custom-scripts/sentinel-1/"
+                    + "sar_rvi_temporal_analysis/script.js"
                 )
 
         elif validators.url(evaluation_script):
@@ -356,20 +353,20 @@ class EarthSpy:
 
         date_string = date.strftime("%Y-%m-%d")
 
-        loc_bbox = BBox(bbox=self.bounding_box, crs=CRS.WGS84)
-        loc_size = bbox_to_dimensions(loc_bbox, resolution=self.resolution)
+        loc_bbox = shb.BBox(bbox=self.bounding_box, crs=shb.CRS.WGS84)
+        loc_size = shb.bbox_to_dimensions(loc_bbox, resolution=self.resolution)
 
-        request = SentinelHubRequest(
+        request = shb.SentinelHubRequest(
             data_folder=self.store_folder,
             evalscript=self.evaluation_script,
             input_data=[
-                SentinelHubRequest.input_data(
+                shb.SentinelHubRequest.input_data(
                     data_collection=self.data_collection,
                     time_interval=(date_string, date_string),
                     other_args={"processing": {"orthorectify": True}},
                 )
             ],
-            responses=[SentinelHubRequest.output_response("default", MimeType.TIFF),],
+            responses=[shb.SentinelHubRequest.output_response("default", shb.MimeType.TIFF),],
             bbox=loc_bbox,
             size=loc_size,
             config=self.config,
