@@ -89,6 +89,11 @@ class EarthSpy:
         self.get_evaluation_script(evaluation_script)
         self.get_store_folder(store_folder)
 
+        if download_method == "D":
+            self.split_boxes = [shb.BBox(bbox=self.bounding_box, crs=shb.CRS.WGS84)]
+        elif download_method == "SM":
+            self.get_split_boxes()
+        
         return None
 
     def get_data_collection(self):
@@ -142,15 +147,14 @@ class EarthSpy:
             nb_days_back = (datetime.today() - timedelta(days=time_interval)).strftime(
                 "%Y-%m-%d"
             )
-
-            date_range = pd.date_range(nb_days_back, today)
-            self.date_range = date_range
+            self.date_range = pd.date_range(nb_days_back, today)
 
         elif isinstance(time_interval, list):
+            self.date_range = pd.date_range(time_interval[0], time_interval[1])
 
-            date_range = pd.date_range(time_interval[0], time_interval[1])
-            self.date_range = date_range
-
+        elif isinstance(time_interval, str):
+            self.date_range = pd.date_range(time_interval, time_interval)
+        
         return self.date_range
 
     def get_bounding_box(self, bounding_box) -> list:
@@ -173,6 +177,9 @@ class EarthSpy:
         if not os.path.exists(store_folder):
             os.makedirs(store_folder)
 
+        if not self.store_folder:
+            self.store_folder = f'/home/{os.getlogin()}/Downloads/'
+            
         if isinstance(self.bounding_box, list):
             folder_name = "earthspy"
 
@@ -386,39 +393,43 @@ class EarthSpy:
 
         date_string = date.strftime("%Y-%m-%d")
 
-        loc_bbox = shb.BBox(bbox=self.bounding_box, crs=shb.CRS.WGS84)
-        loc_size = shb.bbox_to_dimensions(loc_bbox, resolution=self.resolution)
 
-        request = shb.SentinelHubRequest(
-            data_folder=self.store_folder,
-            evalscript=self.evaluation_script,
-            input_data=[
-                shb.SentinelHubRequest.input_data(
-                    data_collection=self.data_collection,
-                    time_interval=(date_string, date_string),
-                    other_args={"processing": {"orthorectify": True}},
-                )
-            ],
-            responses=[shb.SentinelHubRequest.output_response("default", shb.MimeType.TIFF),],
-            bbox=loc_bbox,
-            size=loc_size,
-            config=self.config,
-        )
+        for loc_bbox in self.split_boxes:
 
-        outputs = request.get_data()
+            loc_size = shb.bbox_to_dimensions(loc_bbox, resolution=self.resolution)
 
-        if (
-            not np.isfinite(np.nanmean(outputs))
-            or np.nanmean(outputs) == 0
-            or np.nanmean(outputs) == 255
-        ):
-            print(f"{date_string} not available")
-            return None
+            request = shb.SentinelHubRequest(
+                data_folder=self.store_folder,
+                evalscript=self.evaluation_script,
+                input_data=[
+                    shb.SentinelHubRequest.input_data(
+                        data_collection=self.data_collection,
+                        time_interval=(date_string, date_string),
+                        other_args={"processing": {"orthorectify": True}},
+                    )
+                ],
+                responses=[
+                    shb.SentinelHubRequest.output_response("default",
+                                                           shb.MimeType.TIFF),],
+                bbox=loc_bbox,
+                size=loc_size,
+                config=self.config,
+            )
 
-        else:
-            print(f"Downloading {date_string}...")
-            if self.store_folder:
-                request.save_data()
+            outputs = request.get_data()
+
+            if (
+                not np.isfinite(np.nanmean(outputs))
+                or np.nanmean(outputs) == 0
+                or np.nanmean(outputs) == 255
+            ):
+                print(f"{date_string} not available")
+                return None
+
+            else:
+                print(f"Downloading {date_string}...")
+                if self.store_folder:
+                    request.save_data()
 
         return date_string, outputs
 
@@ -458,7 +469,7 @@ class EarthSpy:
         return None
 
     def send_sentinelhub_requests(self) -> None:
-
+        
         if self.verbose:
             start_time = time.time()
             start_local_time = time.ctime(start_time)
