@@ -202,7 +202,7 @@ class EarthSpy:
         :return: Number of cores to use in multiprocessing.
         :rtype: int
         """
-        
+
         # keep two CPUs free to prevent overload
         if self.nb_cores is None:
             self.nb_cores = cpu_count() - 2
@@ -591,7 +591,7 @@ class EarthSpy:
             sequential_iterator = self.date_range
 
         shb_requests = []
-        
+
         for si in sequential_iterator:
 
             if (
@@ -603,7 +603,7 @@ class EarthSpy:
                 date_string = si.strftime("%Y-%m-%d")
 
             loc_size = shb.bbox_to_dimensions(loc_bbox, resolution=self.resolution)
-            
+
             request = shb.SentinelHubRequest(
                 data_folder=self.store_folder,
                 evalscript=self.evaluation_script,
@@ -639,7 +639,7 @@ class EarthSpy:
                 if self.store_folder:
                     request.save_data()
                     shb_requests.append(request)
-                    
+
         if self.download_mode == "SM":
             split_box_id = [
                 k for k, v in self.split_boxes_ids.items() if v == loc_bbox
@@ -657,9 +657,9 @@ class EarthSpy:
         collection. If download in SM mode, then the different rasters with the
         same date are numbered after the acquisition date.
         """
-        
+
         folders = [f"{self.store_folder}/{fn}" for fn in self.raw_filenames]
-        
+
         self.output_filenames = []
 
         for folder in folders:
@@ -720,12 +720,19 @@ class EarthSpy:
 
             self.outputs = {}
             raw_filenames = []
-            
+
             with Pool(self.nb_cores) as p:
-                for shb_requests in p.map(self.sentinelhub_request, self.multiprocessing_iterator):
+                for shb_requests in p.map(
+                    self.sentinelhub_request, self.multiprocessing_iterator
+                ):
 
                     if shb_requests is not None:
-                        raw_filenames.append([r.get_filename_list()[0].split(os.sep)[0] for r in shb_requests])
+                        raw_filenames.append(
+                            [
+                                r.get_filename_list()[0].split(os.sep)[0]
+                                for r in shb_requests
+                            ]
+                        )
 
         else:
             requests = [self.sentinelhub_request(date) for date in self.date_range]
@@ -733,7 +740,7 @@ class EarthSpy:
 
         # flatten list of lists (coming from parallel processing)
         self.raw_filenames = [item for sublist in raw_filenames for item in sublist]
-        
+
         self.rename_output_files()
 
         if self.download_mode == "SM":
